@@ -5,6 +5,14 @@
 #   more you set API exposition (c.f: [metrics] section) more requests will be sent,
 #   setting a too low interval between refreshs could lead to request rate limiting from freebox host
 refresh = 5
+# Upper bounds in seconds of the connection to the freebox host, and of each request
+#   raise them if the freebox host is reached through a slow link, such as a VPN
+connect_timeout = 2
+request_timeout = 5
+# Optional address of the freebox host on the local network, e.g. "192.168.1.254"
+#   the exporter then connects to it without resolving mafreebox.freebox.fr, useful when the
+#   network resolver does not forward this name to the freebox; the certificate is still verified
+# address = "192.168.1.254"
 
 [metrics]
 # Exposes connection
@@ -15,18 +23,36 @@ lan = true
 lan_browser = true
 # Exposes switch, this option will be disabled if freebox is in bridge_mode
 switch = true
-# Exposes wifi, this option will be disabled if freebox is in bridge_mode
+# Exposes wifi, this option will be disabled if freebox is in bridge_mode or device is disabled on the host
 wifi = false
 # Exposes dhcp, this option will be disabled if freebox is in bridge_mode
 dhcp = true
 # Exposes system
 system = true
+# Exposes NAS storage information (disks and partitions)
+nas = false
+# Exposes global downloader statistics (/api/v4/downloads/stats)
+download = false
+# Exposes virtual machines, requires a Freebox supporting VMs (Delta, Ultra) and the "VM" permission granted to the application
+vm = false
+# Exposes RAID arrays state
+raid = false
+# Exposes VPN servers and client state
+vpn = true
+# Exposes dynamic DNS providers status
+ddns = true
 # Sets metrics prefix, it cannot be empty
 # Warning if you are using the exporter Grafana board, changing this value will cause the board to be unable to retrieve data if you do not update it
 prefix = "fbx_exporter"
 
+[policies]
+unresolved_station_hostnames = "ignore"
+# Acceptable values :
+#   * "ignore" : ignore unresolved hostnames in lan browser metrics
+#   * "relabel" : set hostname label to "unresolved" 
+
 [core]
-# Specify where to store data for exporter such as APP_TOKEN, logs, etc.
+# Specify where to store data for exporter such as APP_TOKEN, logs, etc. Set to "/data" if you use docker, otherwise you will have to register the freebox-exporter-rs everytime you remake the container
 data_directory = "/data"
 # Specify which TCP port to listen to, for the /metrics HTTP endpoint
 port = 9102
