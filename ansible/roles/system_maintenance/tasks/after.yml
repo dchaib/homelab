@@ -54,6 +54,9 @@
     that: system_maintenance_reboot_status != 'unknown'
     fail_msg: "Cannot determine reboot requirements. needrestart output: {{ system_maintenance_restarts.stdout }}"
 
+- name: Check ZFS storage and module readiness after maintenance
+  ansible.builtin.include_tasks: zfs.yml
+
 - name: Show system restart requirements
   ansible.builtin.debug:
     msg:

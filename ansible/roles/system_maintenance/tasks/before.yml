@@ -45,6 +45,9 @@
     system_maintenance_dpkg.stdout | trim | length > 0 or
     system_maintenance_dpkg.stderr | trim | length > 0
 
+- name: Check ZFS storage before maintenance
+  ansible.builtin.include_tasks: zfs.yml
+
 - name: Show the outcome
   ansible.builtin.debug:
     msg: >-
