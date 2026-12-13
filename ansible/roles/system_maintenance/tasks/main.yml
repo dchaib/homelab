@@ -1,0 +1,8 @@
+---
+- name: Check the system before manual APT installation
+  ansible.builtin.include_tasks: before.yml
+  when: maintenance_phase == 'before'
+
+- name: Check the system after manual APT installation or restarts
+  ansible.builtin.include_tasks: after.yml
+  when: maintenance_phase == 'after'

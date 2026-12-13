@@ -1,0 +1,16 @@
+---
+- name: Check hosts before or after system maintenance
+  hosts: system_maintenance
+  gather_facts: false
+  serial: 1
+  any_errors_fatal: true
+  pre_tasks:
+    - name: Require a maintenance phase
+      ansible.builtin.assert:
+        quiet: true
+        that:
+          - (maintenance_phase | default('')) in ['before', 'after']
+          - not ansible_check_mode
+        fail_msg: Set maintenance_phase=before or maintenance_phase=after, and run without --check.
+  roles:
+    - role: system_maintenance

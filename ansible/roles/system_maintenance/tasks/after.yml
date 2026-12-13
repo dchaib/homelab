@@ -1,0 +1,79 @@
+---
+- name: Gather the running kernel version
+  ansible.builtin.setup:
+    gather_subset:
+      - '!all'
+      - '!min'
+      - kernel
+
+- name: Audit dpkg after maintenance
+  ansible.builtin.command:
+    argv: [dpkg, --audit]
+  become: true
+  register: system_maintenance_dpkg
+  changed_when: false
+  failed_when: >-
+    system_maintenance_dpkg.rc != 0 or
+    system_maintenance_dpkg.stdout | trim | length > 0 or
+    system_maintenance_dpkg.stderr | trim | length > 0
+
+- name: Read kernel and service restart requirements without restarting anything
+  ansible.builtin.command:
+    argv: [needrestart, -b, -r, l]
+  become: true
+  environment:
+    LC_ALL: C
+  register: system_maintenance_restarts
+  changed_when: false
+
+- name: Check the package reboot marker
+  ansible.builtin.stat:
+    path: /run/reboot-required
+  register: system_maintenance_reboot_marker
+
+- name: Extract kernel and service restart requirements
+  ansible.builtin.set_fact:
+    system_maintenance_kernel_status: >-
+      {{ system_maintenance_restarts.stdout |
+         regex_findall('(?m)^NEEDRESTART-KSTA:\s*([0-3])\s*$') | first | default('') }}
+    system_maintenance_services_to_restart: >-
+      {{ system_maintenance_restarts.stdout |
+         regex_findall('(?m)^NEEDRESTART-SVC:\s*(\S+)\s*$') }}
+
+- name: Determine whether a reboot is required
+  ansible.builtin.set_fact:
+    system_maintenance_reboot_status: >-
+      {{ 'required' if system_maintenance_reboot_marker.stat.exists or
+           system_maintenance_kernel_status in ['2', '3']
+         else 'not_required' if system_maintenance_kernel_status == '1'
+         else 'unknown' }}
+
+- name: Require a known reboot status
+  ansible.builtin.assert:
+    quiet: true
+    that: system_maintenance_reboot_status != 'unknown'
+    fail_msg: "Cannot determine reboot requirements. needrestart output: {{ system_maintenance_restarts.stdout }}"
+
+- name: Show system restart requirements
+  ansible.builtin.debug:
+    msg:
+      - "Kernel — {{ ansible_facts.kernel }}"
+      - "Reboot — {{ system_maintenance_reboot_status }}"
+      - "Services to restart — {{ system_maintenance_services_to_restart | join(', ') | default('none', true) }}"
+
+- name: Refresh system update metrics
+  ansible.builtin.command:
+    argv: [/usr/local/bin/collect-system-updates]
+  become: true
+  changed_when: true
+
+- name: Show successful system checks and remaining manual closure
+  ansible.builtin.debug:
+    msg:
+      - System checks passed and update metrics refreshed.
+      - >-
+        {{ 'Reboot the host manually, then run the after phase again.'
+           if system_maintenance_reboot_status == 'required'
+           else 'Review and perform the service restarts, then run the after phase again.'
+           if system_maintenance_services_to_restart | length > 0
+           else 'No system restarts indicated.' }}
