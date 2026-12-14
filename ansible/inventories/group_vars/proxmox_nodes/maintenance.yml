@@ -1,0 +1,8 @@
+---
+system_maintenance_apt_full_upgrade: true
+system_maintenance_apt_protected_packages:
+  - proxmox-ve
+  - pve-manager
+  - pve-cluster
+  - pve-container
+  - qemu-server

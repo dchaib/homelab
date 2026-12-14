@@ -1,0 +1,65 @@
+---
+- name: List guests known to Proxmox
+  ansible.builtin.command:
+    argv: [pvesh, get, /cluster/resources, --type, vm, --output-format, json]
+  become: true
+  changed_when: false
+  register: system_maintenance_pve_resources
+  timeout: 15
+
+- name: Read current startup settings for local guests
+  ansible.builtin.command:
+    argv:
+      - pvesh
+      - get
+      - "/nodes/{{ inventory_hostname_short }}/{{ item.type }}/{{ item.vmid }}/config"
+      - --current
+      - '1'
+      - --output-format
+      - json
+  become: true
+  changed_when: false
+  register: system_maintenance_pve_guest_configs
+  # Guest configuration can contain credentials.
+  no_log: true
+  timeout: 15
+  loop: >-
+    {{ system_maintenance_pve_resources.stdout | from_json |
+       selectattr('node', 'equalto', inventory_hostname_short) |
+       selectattr('type', 'in', ['qemu', 'lxc']) |
+       rejectattr('hastate', 'defined') | list }}
+  loop_control:
+    label: "{{ item.name | default(item.vmid) }} ({{ item.type }}/{{ item.vmid }})"
+
+- name: Require each expected Proxmox guest to be running
+  ansible.builtin.command:
+    argv:
+      - pvesh
+      - get
+      - "/nodes/{{ inventory_hostname_short }}/{{ item.type }}/{{ item.vmid }}/status/current"
+      - --output-format
+      - json
+  become: true
+  changed_when: false
+  register: system_maintenance_pve_guest_status
+  failed_when: >-
+    system_maintenance_pve_guest_status.rc != 0 or
+    system_maintenance_pve_guest_info.status | default('unknown') != 'running' or
+    system_maintenance_pve_guest_info.qmpstatus | default('running') != 'running'
+  retries: 12
+  delay: 5
+  timeout: 15
+  loop: "{{ system_maintenance_pve_autostart_guests }}"
+  loop_control:
+    label: "{{ item.name | default(item.vmid) }} ({{ item.type }}/{{ item.vmid }})"
+  vars:
+    system_maintenance_pve_autostart_guests: >-
+      {%- set guests = [] -%}
+      {%- for result in system_maintenance_pve_guest_configs.results -%}
+        {%- set config = result.stdout | from_json -%}
+        {%- if (config.onboot | default(false) | bool) and not (config.template | default(false) | bool) -%}
+          {%- set _ = guests.append(result.item) -%}
+        {%- endif -%}
+      {%- endfor -%}
+      {{ guests }}
+    system_maintenance_pve_guest_info: "{{ system_maintenance_pve_guest_status.stdout | from_json }}"

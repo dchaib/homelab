@@ -1,0 +1,49 @@
+---
+- name: Check space on the system and boot filesystems
+  ansible.builtin.command:
+    argv: [df, --block-size=1, "--output=avail,target", /, /boot]
+  environment:
+    LC_ALL: C
+  register: system_maintenance_disk
+  changed_when: false
+
+- name: Require enough free space before maintenance
+  ansible.builtin.assert:
+    that:
+      - item.minimum_mib | string is match('^[1-9][0-9]*$')
+      - item.available | int >= (item.minimum_mib | int) * 1024 * 1024
+    success_msg: >-
+      {{ item.path }} (filesystem {{ item.mount }}) — {{ item.available | int // (1024 * 1024) }} MiB available;
+      minimum {{ item.minimum_mib }} MiB.
+    fail_msg: >-
+      Free-space requirement not met for {{ item.path }} (filesystem {{ item.mount }}):
+      {{ item.available | int // (1024 * 1024) }} MiB available; minimum {{ item.minimum_mib }} MiB.
+  loop:
+    - path: /
+      mount: "{{ system_maintenance_root_space[1] }}"
+      available: "{{ system_maintenance_root_space[0] }}"
+      minimum_mib: "{{ system_maintenance_min_root_free_mib }}"
+    - path: /boot
+      mount: "{{ system_maintenance_boot_space[1] }}"
+      available: "{{ system_maintenance_boot_space[0] }}"
+      minimum_mib: "{{ system_maintenance_min_boot_free_mib }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when: item.path == '/' or item.mount != system_maintenance_root_space[1]
+  vars:
+    system_maintenance_root_space: "{{ system_maintenance_disk.stdout_lines[1].split() }}"
+    system_maintenance_boot_space: "{{ system_maintenance_disk.stdout_lines[2].split() }}"
+
+- name: Audit dpkg before maintenance
+  ansible.builtin.command:
+    argv: [dpkg, --audit]
+  become: true
+  register: system_maintenance_dpkg
+  changed_when: false
+  failed_when: >-
+    system_maintenance_dpkg.rc != 0 or
+    system_maintenance_dpkg.stdout | trim | length > 0 or
+    system_maintenance_dpkg.stderr | trim | length > 0
+
+- name: Check ZFS storage before maintenance
+  ansible.builtin.include_tasks: zfs.yml
