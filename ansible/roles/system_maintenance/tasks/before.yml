@@ -8,7 +8,9 @@
 
 - name: Simulate the routine APT upgrade
   ansible.builtin.command:
-    argv: [apt-get, --simulate, --with-new-pkgs, upgrade]
+    argv: >-
+      {{ ['apt-get', '--simulate'] +
+         (['dist-upgrade'] if system_maintenance_apt_full_upgrade | bool else ['--with-new-pkgs', 'upgrade']) }}
   become: true
   environment:
     LC_ALL: C
@@ -17,16 +19,22 @@
 
 - name: Report the APT plan and check prerequisites when needed
   vars:
+    system_maintenance_apt_upgrade_command: >-
+      {{ 'apt full-upgrade' if system_maintenance_apt_full_upgrade | bool else 'apt upgrade' }}
     system_maintenance_apt_install_count: >-
       {{ system_maintenance_apt_simulation.stdout_lines | select('match', '^Inst ') | list | length }}
+    system_maintenance_apt_removals: >-
+      {{ system_maintenance_apt_simulation.stdout | regex_findall('(?m)^Remv ([^\s:]+)(?::\S+)?(?: |$)') }}
   block:
-    - name: Report whether APT has packages to install
+    - name: Report whether APT plans package changes
       ansible.builtin.debug:
         msg:
           - >-
-            {{ 'No packages to install with apt upgrade. Skipping pre-upgrade checks.'
-               if system_maintenance_apt_install_count == 0
-               else ('APT plans to install or upgrade %d package(s).' | format(system_maintenance_apt_install_count)) }}
+            {{ ('No package changes planned by %s. Skipping pre-upgrade checks.'
+                | format(system_maintenance_apt_upgrade_command))
+               if system_maintenance_apt_install_count == 0 and not system_maintenance_apt_removals
+               else ('APT plans %d package installation(s) or upgrade(s) and %d removal(s).'
+                     | format(system_maintenance_apt_install_count, system_maintenance_apt_removals | length)) }}
           - >-
             {{ system_maintenance_apt_simulation.stdout_lines | select('match', '^[0-9]+ upgraded,') |
                first | default('Run with -v to see the full simulation.') }}
@@ -36,6 +44,18 @@
         var: system_maintenance_apt_simulation.stdout_lines
         verbosity: 1
 
+    - name: Reject removals of essential packages
+      ansible.builtin.assert:
+        that: system_maintenance_apt_essential_removals | length == 0
+        fail_msg: >-
+          APT plans to remove essential packages ({{ system_maintenance_apt_essential_removals | join(', ') }}).
+          Investigate the plan before proceeding.
+        quiet: true
+      when: system_maintenance_apt_protected_packages | length > 0
+      vars:
+        system_maintenance_apt_essential_removals: >-
+          {{ system_maintenance_apt_removals | intersect(system_maintenance_apt_protected_packages) | sort }}
+
     - name: Check system prerequisites for the planned upgrade
       ansible.builtin.include_tasks: pre-upgrade.yml
-      when: system_maintenance_apt_install_count > 0
+      when: system_maintenance_apt_install_count > 0 or system_maintenance_apt_removals | length > 0

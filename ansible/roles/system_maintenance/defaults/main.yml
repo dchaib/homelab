@@ -2,3 +2,5 @@
 system_maintenance_min_root_free_mib: 2048
 system_maintenance_min_boot_free_mib: 512
 system_maintenance_expected_zfs_pools: []
+system_maintenance_apt_full_upgrade: false
+system_maintenance_apt_protected_packages: []

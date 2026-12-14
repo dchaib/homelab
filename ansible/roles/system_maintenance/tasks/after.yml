@@ -64,6 +64,10 @@
       - "Reboot — {{ system_maintenance_reboot_status }}"
       - "Services to restart — {{ system_maintenance_services_to_restart | join(', ') | default('none', true) }}"
 
+- name: Verify that the expected Proxmox guests are running after maintenance
+  ansible.builtin.include_tasks: proxmox-guests.yml
+  when: inventory_hostname in groups.get('proxmox_nodes', [])
+
 - name: Refresh system update metrics
   ansible.builtin.command:
     argv: [/usr/local/bin/collect-system-updates]
