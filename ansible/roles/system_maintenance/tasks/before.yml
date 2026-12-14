@@ -25,6 +25,9 @@
       {{ system_maintenance_apt_simulation.stdout_lines | select('match', '^Inst ') | list | length }}
     system_maintenance_apt_removals: >-
       {{ system_maintenance_apt_simulation.stdout | regex_findall('(?m)^Remv ([^\s:]+)(?::\S+)?(?: |$)') }}
+    system_maintenance_apt_has_changes: >-
+      {{ system_maintenance_apt_install_count | int > 0 or system_maintenance_apt_removals | length > 0 or
+         system_maintenance_apt_simulation.stdout_lines | select('match', '^Conf ') | list | length > 0 }}
   block:
     - name: Report whether APT plans package changes
       ansible.builtin.debug:
@@ -32,6 +35,8 @@
           - >-
             {{ ('No package changes planned by %s. Skipping pre-upgrade checks.'
                 | format(system_maintenance_apt_upgrade_command))
+               if not system_maintenance_apt_has_changes
+               else 'APT plans to configure packages without installing, upgrading or removing any.'
                if system_maintenance_apt_install_count == 0 and not system_maintenance_apt_removals
                else ('APT plans %d package installation(s) or upgrade(s) and %d removal(s).'
                      | format(system_maintenance_apt_install_count, system_maintenance_apt_removals | length)) }}
@@ -58,4 +63,4 @@
 
     - name: Check system prerequisites for the planned upgrade
       ansible.builtin.include_tasks: pre-upgrade.yml
-      when: system_maintenance_apt_install_count > 0 or system_maintenance_apt_removals | length > 0
+      when: system_maintenance_apt_has_changes
