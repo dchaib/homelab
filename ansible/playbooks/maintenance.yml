@@ -1,5 +1,5 @@
 ---
-- name: Check hosts before or after system maintenance
+- name: Plan, apply or verify system updates
   hosts: system_maintenance
   gather_facts: false
   serial: 1
@@ -9,8 +9,15 @@
       ansible.builtin.assert:
         quiet: true
         that:
-          - (maintenance_phase | default('')) in ['before', 'after']
+          - (maintenance_phase | default('')) in ['plan', 'upgrade', 'verify']
           - not ansible_check_mode
-        fail_msg: Set maintenance_phase=before or maintenance_phase=after, and run without --check.
+        fail_msg: Set maintenance_phase to plan, upgrade or verify, and run without --check.
+
+    - name: Require exactly one target for an upgrade
+      ansible.builtin.assert:
+        that: ansible_play_hosts_all | length == 1
+        quiet: true
+        fail_msg: Select one maintenance host with --limit before running maintenance_phase=upgrade.
+      when: maintenance_phase == 'upgrade'
   roles:
     - role: system_maintenance

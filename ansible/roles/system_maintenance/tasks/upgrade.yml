@@ -1,0 +1,24 @@
+---
+- name: Plan the APT upgrade
+  ansible.builtin.include_tasks: plan.yml
+
+- name: Apply and verify the planned APT upgrade
+  when: system_maintenance_apt_has_changes
+  block:
+    - name: Apply the APT upgrade without removing packages
+      ansible.builtin.apt:
+        upgrade: "{{ 'dist' if system_maintenance_apt_full_upgrade | bool else 'safe' }}"
+        force_apt_get: true
+        fail_on_autoremove: true
+        dpkg_options: force-confold
+        auto_install_module_deps: false
+      become: true
+      environment:
+        NEEDRESTART_MODE: l
+
+    - name: Report successful APT completion before verification
+      ansible.builtin.debug:
+        msg: APT completed successfully. Starting verify.
+
+    - name: Verify the system after the APT upgrade
+      ansible.builtin.include_tasks: verify.yml

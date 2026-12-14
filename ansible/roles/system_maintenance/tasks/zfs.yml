@@ -53,8 +53,7 @@
       ansible.builtin.include_tasks: zfs-reboot.yml
       when:
         - system_maintenance_imported_zfs_pools | length > 0
-        - maintenance_phase == 'after'
-        - system_maintenance_reboot_status == 'required'
+        - system_maintenance_check_target_zfs_module | default(false)
       vars:
         system_maintenance_target_kernel: >-
           {{ system_maintenance_restarts.stdout |

@@ -1,8 +1,12 @@
 ---
-- name: Check the system before manual APT installation
-  ansible.builtin.include_tasks: before.yml
-  when: maintenance_phase == 'before'
+- name: Plan the APT upgrade
+  ansible.builtin.include_tasks: plan.yml
+  when: maintenance_phase == 'plan'
 
-- name: Check the system after manual APT installation or restarts
-  ansible.builtin.include_tasks: after.yml
-  when: maintenance_phase == 'after'
+- name: Run the APT upgrade workflow
+  ansible.builtin.include_tasks: upgrade.yml
+  when: maintenance_phase == 'upgrade'
+
+- name: Verify the system after updates or restarts
+  ansible.builtin.include_tasks: verify.yml
+  when: maintenance_phase == 'verify'

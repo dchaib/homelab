@@ -47,7 +47,3 @@
 
 - name: Check ZFS storage before maintenance
   ansible.builtin.include_tasks: zfs.yml
-
-- name: Report that the pre-upgrade checks passed
-  ansible.builtin.debug:
-    msg: Pre-upgrade checks passed. Review the plan before running {{ system_maintenance_apt_upgrade_command }} manually.

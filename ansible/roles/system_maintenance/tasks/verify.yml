@@ -56,6 +56,8 @@
 
 - name: Check ZFS storage and module readiness after maintenance
   ansible.builtin.include_tasks: zfs.yml
+  vars:
+    system_maintenance_check_target_zfs_module: "{{ system_maintenance_reboot_status == 'required' }}"
 
 - name: Show system restart requirements
   ansible.builtin.debug:
@@ -79,8 +81,8 @@
     msg:
       - System checks passed and update metrics refreshed.
       - >-
-        {{ 'Reboot the host manually, then run the after phase again.'
+        {{ 'Reboot the host manually, then run the verify phase again.'
            if system_maintenance_reboot_status == 'required'
-           else 'Review and perform the service restarts, then run the after phase again.'
+           else 'Review and perform the service restarts, then run the verify phase again.'
            if system_maintenance_services_to_restart | length > 0
            else 'No system restarts indicated.' }}
