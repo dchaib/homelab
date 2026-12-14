@@ -11,7 +11,8 @@
         containers=$(docker ps --filter "label={{ traefik_logrotate_label }}" --format '{{ '{{' }}.ID{{ '}}' }}') || containers=""
         if [ -n "$containers" ]; then
             for c in $containers; do
-                docker kill --signal=USR1 "$c"
+                # docker kill marks the container as manually stopped, even with USR1.
+                docker exec "$c" /bin/sh -c 'kill -USR1 1'
             done
         fi
     endscript
