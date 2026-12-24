@@ -1,0 +1,36 @@
+---
+- name: Require an identified target kernel before rebooting a ZFS host
+  ansible.builtin.assert:
+    that: system_maintenance_target_kernel | length > 0
+    fail_msg: needrestart did not identify a target kernel. Identify it and verify its ZFS module before rebooting.
+    quiet: true
+
+- name: Require the ZFS module for the target kernel
+  ansible.builtin.command:
+    argv: [modinfo, -k, "{{ system_maintenance_target_kernel }}", -F, filename, zfs]
+  become: true
+  changed_when: false
+
+- name: Check the ZFS DKMS installation on hosts that use it
+  when: "'zfs-dkms installed' in system_maintenance_zfs_packages.stdout_lines"
+  block:
+    - name: Read ZFS DKMS status for the target kernel
+      ansible.builtin.command:
+        argv: [dkms, status, -m, zfs, -k, "{{ system_maintenance_target_kernel }}"]
+      become: true
+      environment:
+        LC_ALL: C
+      register: system_maintenance_zfs_dkms
+      changed_when: false
+
+    - name: Require DKMS to report ZFS installed for the target kernel
+      ansible.builtin.assert:
+        that: system_maintenance_zfs_dkms.stdout_lines | select('match', system_maintenance_zfs_installed_pattern) | list | length > 0
+        success_msg: ZFS DKMS is installed for {{ system_maintenance_target_kernel }}.
+        fail_msg: >-
+          ZFS DKMS installation for {{ system_maintenance_target_kernel }} could not be confirmed.
+          Resolve this before rebooting. DKMS output follows.
+          {{ system_maintenance_zfs_dkms.stdout | default('(empty)', true) }}
+      vars:
+        system_maintenance_zfs_installed_pattern: >-
+          {{ '^zfs/[^,]+, ' ~ (system_maintenance_target_kernel | regex_escape) ~ ', [^:]+: installed$' }}

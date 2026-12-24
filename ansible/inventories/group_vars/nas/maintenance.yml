@@ -1,0 +1,3 @@
+---
+system_maintenance_expected_zfs_pools:
+  - "{{ nas_zfs_pool_name }}"

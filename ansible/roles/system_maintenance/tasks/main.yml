@@ -1,0 +1,12 @@
+---
+- name: Plan the APT upgrade
+  ansible.builtin.include_tasks: plan.yml
+  when: maintenance_phase == 'plan'
+
+- name: Run the APT upgrade workflow
+  ansible.builtin.include_tasks: upgrade.yml
+  when: maintenance_phase == 'upgrade'
+
+- name: Verify the system after updates or restarts
+  ansible.builtin.include_tasks: verify.yml
+  when: maintenance_phase == 'verify'

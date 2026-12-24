@@ -1,0 +1,60 @@
+---
+- name: Detect the ZFS tools and DKMS package
+  ansible.builtin.command:
+    argv: [dpkg-query, --show, '--showformat=${Package} ${db:Status-Status}\n', zfsutils-linux, zfs-dkms]
+    expand_argument_vars: false
+  environment:
+    LC_ALL: C
+  register: system_maintenance_zfs_packages
+  changed_when: false
+  # dpkg-query returns 1 when a requested package is unknown.
+  failed_when: system_maintenance_zfs_packages.rc not in [0, 1]
+
+- name: Check ZFS wherever it is installed or expected
+  when: >-
+    'zfsutils-linux installed' in system_maintenance_zfs_packages.stdout_lines or
+    'zfs-dkms installed' in system_maintenance_zfs_packages.stdout_lines or
+    system_maintenance_expected_zfs_pools | length > 0
+  vars:
+    system_maintenance_imported_zfs_pools: >-
+      {{ system_maintenance_zfs_facts.ansible_facts.ansible_zfs_pools | map(attribute='name') | list }}
+  block:
+    - name: List imported ZFS pools
+      community.general.zpool_facts:
+        properties: health
+      become: true
+      register: system_maintenance_zfs_facts
+
+    - name: Require all expected ZFS pools to be imported
+      ansible.builtin.assert:
+        that: system_maintenance_missing_zfs_pools | length == 0
+        quiet: true
+        fail_msg: >-
+          Imported ZFS pools: {{ system_maintenance_imported_zfs_pools | join(', ') | default('none', true) }}.
+          Missing expected pools: {{ system_maintenance_missing_zfs_pools | join(', ') | default('none', true) }}.
+      vars:
+        system_maintenance_missing_zfs_pools: >-
+          {{ system_maintenance_expected_zfs_pools | difference(system_maintenance_imported_zfs_pools) | sort }}
+
+    - name: Check the health of all imported ZFS pools
+      ansible.builtin.command:
+        argv: [zpool, status, -x]
+      become: true
+      environment:
+        LC_ALL: C
+      register: system_maintenance_zpool
+      changed_when: false
+      when: system_maintenance_imported_zfs_pools | length > 0
+      failed_when: >-
+        system_maintenance_zpool.rc != 0 or
+        system_maintenance_zpool.stdout | trim != 'all pools are healthy'
+
+    - name: Check ZFS for the target kernel before rebooting
+      ansible.builtin.include_tasks: zfs-reboot.yml
+      when:
+        - system_maintenance_imported_zfs_pools | length > 0
+        - system_maintenance_check_target_zfs_module | default(false)
+      vars:
+        system_maintenance_target_kernel: >-
+          {{ system_maintenance_restarts.stdout |
+             regex_findall('(?m)^NEEDRESTART-KEXP:[ \t]+(\S+)$') | first | default('') }}
